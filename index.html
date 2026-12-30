@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study Pack</title>
+<style>
+:root{--bg:#f3f7f5;--card:#fff;--fg:#13241f;--line:#cfded8;--acc:#0b6e56;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1714;--card:#17241f;--fg:#e8f2ee;--line:#2c4037;--acc:#2f9e80}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:auto;padding:16px}
+button,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:11px;box-sizing:border-box;max-width:100%}
+.go{background:var(--acc);color:#fff}.wide{display:block;width:100%;margin:8px 0;text-align:left}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+</style>
+<h1>Study Pack</h1>
+<div id="view" aria-live="polite"></div>
+<script>
+const view = document.getElementById("view");
+const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch { return false } };
+let packs = get("packs", []);
+const el = (tag, text = "", cls = "", fn) => { const e = document.createElement(tag); e.textContent = text; e.className = cls; if (fn) e.onclick = fn; return e };
+
+// Turns "word: meaning" or "Word is meaning." lines into a study pack, on the phone
+const mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a };
+function build(title, text) {
+  const seen = new Set(), pairs = [];
+  text.split("\n").forEach(line => {
+    const m = line.trim().match(/^(.{2,60}?)(?:\s*:\s+|\s+-\s+|\s+is\s+|\s+are\s+)(.{3,})$/i);
+    if (m && !seen.has(m[1].toLowerCase())) { seen.add(m[1].toLowerCase()); pairs.push([m[1], m[2].replace(/\.$/, "")]) }
+  });
+  if (pairs.length < 3) return null;
+  return { title,
+    notes: pairs.map(p => ({ heading: p[0], text: p[1] })),
+    cards: pairs.map(p => ({ front: p[0], back: p[1] })),
+    quiz: mix(pairs).map(p => {
+      const options = mix([p[0], ...mix(pairs.filter(x => x !== p)).slice(0, 2).map(x => x[0])]);
+      return { question: "Which one matches: " + p[1] + "?", options, answer: options.indexOf(p[0]), hint: "It starts with \"" + p[0][0] + "\"." };
+    }) };
+}
+
+function home() {
+  const title = el("input", "", "wide"); title.placeholder = "Topic, e.g. Matter";
+  const text = el("textarea", "", "wide"); text.rows = 8;
+  text.placeholder = "One idea per line, like:\nMelting: change from solid to liquid\nFreezing: change from liquid to solid\nCondensation: change from gas to liquid";
+  const status = el("p");
+  const make = el("button", "Make study pack", "wide go", () => {
+    const p = build(title.value.trim() || "My notes", text.value);
+    if (!p) return status.textContent = "Add at least 3 lines written as word: meaning.";
+    packs.unshift(p);
+    const saved = put("packs", packs);
+    open_(p, saved ? "Made from your own notes." : "This phone could not save the pack.");
+  });
+  view.replaceChildren(el("p", "Type or paste your notes."), title, text, make, status, el("h2", "My packs (work offline)"));
+  packs.forEach(p => view.append(el("button", p.title, "wide", () => open_(p))));
+}
+
+function open_(p, warning = "") {
+  const body = el("div");
+  const notes = () => body.replaceChildren(...p.notes.map(n => { const d = el("div", "", "card"); d.append(el("strong", n.heading), el("p", n.text)); return d }));
+  const cards = () => { let i = 0, back = false; const draw = () => body.replaceChildren(
+    el("p", `Card ${i + 1} of ${p.cards.length}. Tap to flip.`),
+    el("button", back ? p.cards[i].back : p.cards[i].front, "wide card", () => { back = !back; draw() }),
+    el("button", "Next card", "wide go", () => { i = (i + 1) % p.cards.length; back = false; draw() })); draw() };
+  const quiz = () => { let i = 0, score = 0; const draw = () => {
+    const q = p.quiz[i];
+    if (!q) return body.replaceChildren(el("h2", `${score} of ${p.quiz.length} right on the first try`), el("button", "Try again", "wide go", quiz));
+    let tries = 0; const msg = el("p");
+    const buttons = q.options.map((o, k) => el("button", o, "wide", () => {
+      tries++;
+      if (k !== q.answer && tries < 2) { buttons[k].disabled = true; return msg.textContent = "Not yet. Hint: " + q.hint }
+      if (k === q.answer && tries === 1) score++;
+      buttons.forEach(b => b.disabled = true);
+      buttons[q.answer].textContent += " ✓";
+      msg.textContent = k === q.answer ? "Correct." : "The answer is marked ✓.";
+      body.append(el("button", "Next", "wide go", () => { i++; draw() }));
+    }));
+    const flag = el("button", q.flagged ? "Flagged for a teacher" : "I think this is wrong", "", () => { q.flagged = true; put("packs", packs); flag.textContent = "Flagged for a teacher" });
+    body.replaceChildren(el("h3", q.question), ...buttons, msg, flag);
+  }; draw() };
+  view.replaceChildren(el("button", "← My packs", "", () => home()), el("h2", p.title),
+    el("p", warning || "Made from your own notes."),
+    el("button", "Notes", "", notes), el("button", "Cards", "", cards), el("button", "Quiz", "", quiz), body);
+  notes();
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+home();
+</script>
