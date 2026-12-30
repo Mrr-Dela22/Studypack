@@ -36,7 +36,53 @@ function build(title, text) {
     }) };
 }
 
+// Ready-made sample pack
+const SAMPLE = { title: "Matter (JHS 2 sample)",
+  notes: [
+    { heading: "What is matter?", text: "Matter is anything that has mass and occupies space. Light and sound are not matter." },
+    { heading: "States of matter", text: "Solids have a fixed shape and volume. Liquids have a fixed volume but take the shape of the container. Gases have no fixed shape or volume." },
+    { heading: "Changes of state", text: "Melting: solid to liquid. Freezing: liquid to solid. Evaporation: liquid to gas. Condensation: gas to liquid. Sublimation: solid straight to gas." },
+    { heading: "Elements, compounds, mixtures", text: "An element has one kind of atom. A compound has elements chemically combined, like water. A mixture is not chemically combined, like salt solution." }],
+  cards: [["What is matter?","Anything that has mass and occupies space."],["What is melting?","A change from solid to liquid."],["What is condensation?","A change from gas to liquid."],["What is sublimation?","A solid changing straight into a gas."],["What is a compound?","Two or more elements chemically combined."],["How can you get salt from salt solution?","By evaporation."]].map(c => ({ front: c[0], back: c[1] })),
+  quiz: [
+    ["Which of these is NOT matter?",["Air","Sound","Sand"],1,"Which one takes up no space?"],
+    ["In which state are particles farthest apart?",["Solid","Liquid","Gas"],2,"Which one spreads to fill a room?"],
+    ["Water drops form outside a cold bottle. This is",["Melting","Condensation","Evaporation"],1,"Water vapour is turning into liquid."],
+    ["Which of these is a compound?",["Iron","Air","Water"],2,"It is hydrogen and oxygen chemically joined."],
+    ["Which of these is a mixture?",["Salt solution","Oxygen","Copper"],0,"Which can be separated by physical means?"]
+  ].map(q => ({ question: q[0], options: q[1], answer: q[2], hint: q[3] })) };
+
+// Basic word filter. It does not catch everything.
+const BLOCKED = /\b(sex|sexual intercourse|porn\w*|nude|nudity|erotic\w*|rape|suicide|self[- ]harm|cocaine|heroin|masturbat\w*)\b/i;
+const SUBJECT_NOTE = "From Simple English Wikipedia (CC BY-SA). It can contain mistakes, so check with your textbook or teacher.";
+async function lookup(topic, out) {
+  if (!topic) return out.replaceChildren(el("p", "Type a topic first."));
+  if (BLOCKED.test(topic)) return out.replaceChildren(el("p", "Please ask a teacher or a trusted adult about this topic."));
+  out.replaceChildren(el("p", "Searching…"));
+  try {
+    const r = await fetch("https://simple.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=3&prop=extracts&exintro=1&explaintext=1&exlimit=max&gsrsearch=" + encodeURIComponent(topic));
+    const found = Object.values((await r.json()).query?.pages ?? {}).sort((a, b) => a.index - b.index)
+      .filter(p => p.extract && !BLOCKED.test(p.title + " " + p.extract));
+    if (!found.length) return out.replaceChildren(el("p", "Nothing found. Try a shorter topic, like Photosynthesis."));
+    out.replaceChildren(...found.map(p => {
+      const d = el("div", "", "card"), text = el("p", p.extract);
+      text.style.whiteSpace = "pre-line";
+      const link = el("a", "Read the full article"); link.href = "https://simple.wikipedia.org/?curid=" + p.pageid; link.target = "_blank"; link.style.color = "inherit";
+      const keep = el("button", "Save for offline", "wide", () => {
+        packs.unshift({ title: p.title, notes: [{ heading: p.title, text: p.extract }, { heading: "Source", text: SUBJECT_NOTE + " simple.wikipedia.org/?curid=" + p.pageid }], cards: [], quiz: [] });
+        keep.textContent = put("packs", packs) ? "Saved to My packs ✓" : "Could not save on this phone";
+        keep.disabled = true;
+      });
+      d.append(el("strong", p.title), text, link, keep); return d;
+    }), el("p", SUBJECT_NOTE));
+  } catch { out.replaceChildren(el("p", "No internet, or the search failed. Your saved packs still work.")) }
+}
+
 function home() {
+  const topic = el("input", "", "wide"); topic.placeholder = "Any topic, e.g. Photosynthesis";
+  const out = el("div");
+  const search = el("button", "Search", "wide go", () => lookup(topic.value.trim(), out));
+  topic.onkeydown = e => { if (e.key === "Enter") search.click() };
   const title = el("input", "", "wide"); title.placeholder = "Topic, e.g. Matter";
   const text = el("textarea", "", "wide"); text.rows = 8;
   text.placeholder = "One idea per line, like:\nMelting: change from solid to liquid\nFreezing: change from liquid to solid\nCondensation: change from gas to liquid";
@@ -48,8 +94,9 @@ function home() {
     const saved = put("packs", packs);
     open_(p, saved ? "Made from your own notes." : "This phone could not save the pack.");
   });
-  view.replaceChildren(el("p", "Type or paste your notes."), title, text, make, status, el("h2", "My packs (work offline)"));
-  packs.forEach(p => view.append(el("button", p.title, "wide", () => open_(p))));
+  view.replaceChildren(el("h2", "Learn a topic"), topic, search, out, el("h2", "Make a pack from my notes"), title, text, make, status, el("h2", "My packs (work offline)"));
+  packs.forEach(p => view.append(el("button", p.title + (p.best != null ? ` · best ${p.best}/${p.quiz.length}` : ""), "wide", () => open_(p))));
+  view.append(el("h2", "Sample lesson"), el("button", SAMPLE.title + (get("sampleBest", null) != null ? ` · best ${get("sampleBest", 0)}/${SAMPLE.quiz.length}` : ""), "wide", () => open_(SAMPLE)));
 }
 
 function open_(p, warning = "") {
@@ -61,6 +108,10 @@ function open_(p, warning = "") {
     el("button", "Next card", "wide go", () => { i = (i + 1) % p.cards.length; back = false; draw() })); draw() };
   const quiz = () => { let i = 0, score = 0; const draw = () => {
     const q = p.quiz[i];
+    if (!q) {
+      if (p === SAMPLE) put("sampleBest", Math.max(score, get("sampleBest", 0)));
+      else { p.best = Math.max(score, p.best ?? 0); put("packs", packs) }
+    }
     if (!q) return body.replaceChildren(el("h2", `${score} of ${p.quiz.length} right on the first try`), el("button", "Try again", "wide go", quiz));
     let tries = 0; const msg = el("p");
     const buttons = q.options.map((o, k) => el("button", o, "wide", () => {
@@ -76,8 +127,8 @@ function open_(p, warning = "") {
     body.replaceChildren(el("h3", q.question), ...buttons, msg, flag);
   }; draw() };
   view.replaceChildren(el("button", "← My packs", "", () => home()), el("h2", p.title),
-    el("p", warning || "Made from your own notes."),
-    el("button", "Notes", "", notes), el("button", "Cards", "", cards), el("button", "Quiz", "", quiz), body);
+    el("p", warning || (p.cards.length ? "Check it with your textbook or teacher." : "Saved topic.")),
+    ...(p.cards.length ? [el("button", "Notes", "", notes), el("button", "Cards", "", cards), el("button", "Quiz", "", quiz)] : []), body);
   notes();
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
