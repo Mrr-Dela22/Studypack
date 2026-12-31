@@ -78,11 +78,30 @@ async function lookup(topic, out) {
   } catch { out.replaceChildren(el("p", "No internet, or the search failed. Your saved packs still work.")) }
 }
 
+// Free AI helper (Cloudflare Worker)
+const AI_URL = "https://studyai.delalikwesi23.workers.dev";
+async function askAI(topic, out, button) {
+  if (!topic) return out.replaceChildren(el("p", "Type a topic or question first."));
+  if (BLOCKED.test(topic)) return out.replaceChildren(el("p", "Please ask a teacher or a trusted adult about this topic."));
+  button.disabled = true; out.replaceChildren(el("p", "The AI is preparing your lesson…"));
+  try {
+    const r = await fetch(AI_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ topic }) });
+    const p = await r.json();
+    if (!r.ok || !Array.isArray(p.notes) || !Array.isArray(p.cards) || !Array.isArray(p.quiz)) throw new Error(p.error);
+    packs.unshift(p);
+    const saved = put("packs", packs);
+    out.replaceChildren();
+    open_(p, "Made by AI, which can be wrong. Check with your textbook or teacher." + (saved ? "" : " This phone could not save it."));
+  } catch { out.replaceChildren(el("p", "The AI is not available now. Try Search Wikipedia, or open a saved pack.")) }
+  button.disabled = false;
+}
+
 function home() {
-  const topic = el("input", "", "wide"); topic.placeholder = "Any topic, e.g. Photosynthesis";
+  const topic = el("input", "", "wide"); topic.placeholder = "Any topic or question";
   const out = el("div");
-  const search = el("button", "Search", "wide go", () => lookup(topic.value.trim(), out));
-  topic.onkeydown = e => { if (e.key === "Enter") search.click() };
+  const ask = el("button", "Teach me (AI)", "wide go", () => askAI(topic.value.trim(), out, ask));
+  const search = el("button", "Search Wikipedia", "wide", () => lookup(topic.value.trim(), out));
+  topic.onkeydown = e => { if (e.key === "Enter") ask.click() };
   const title = el("input", "", "wide"); title.placeholder = "Topic, e.g. Matter";
   const text = el("textarea", "", "wide"); text.rows = 8;
   text.placeholder = "One idea per line, like:\nMelting: change from solid to liquid\nFreezing: change from liquid to solid\nCondensation: change from gas to liquid";
@@ -94,7 +113,7 @@ function home() {
     const saved = put("packs", packs);
     open_(p, saved ? "Made from your own notes." : "This phone could not save the pack.");
   });
-  view.replaceChildren(el("h2", "Learn a topic"), topic, search, out, el("h2", "Make a pack from my notes"), title, text, make, status, el("h2", "My packs (work offline)"));
+  view.replaceChildren(el("h2", "Learn a topic"), topic, ask, search, out, el("h2", "Make a pack from my notes"), title, text, make, status, el("h2", "My packs (work offline)"));
   packs.forEach(p => view.append(el("button", p.title + (p.best != null ? ` · best ${p.best}/${p.quiz.length}` : ""), "wide", () => open_(p))));
   view.append(el("h2", "Sample lesson"), el("button", SAMPLE.title + (get("sampleBest", null) != null ? ` · best ${get("sampleBest", 0)}/${SAMPLE.quiz.length}` : ""), "wide", () => open_(SAMPLE)));
 }
