@@ -146,7 +146,7 @@ function mathsMenu() {
   view.replaceChildren(el("button", "← Home", "", () => home()), el("h2", (key === "maths" ? "JHS" : "SHS") + " Maths practice"),
     el("p", "Get 5 questions right in a topic to open the next one."));
   list.forEach((t, i) => {
-    const b = el("button", `${i < passed ? "✓ " : i > passed ? "🔒 " : ""}${t[0]} (${t[1]})`, "wide", () => practise(i));
+    const b = el("button", `${i < passed ? "✓ " : i > passed ? "🔒 " : ""}${t[0]} (${t[1]})`, "wide", () => learn(i));
     b.disabled = i > passed; view.append(b);
   });
 }
@@ -177,8 +177,94 @@ function practise(i) {
     input.onkeydown = e => { if (e.key === "Enter" && !button.disabled) check() };
     view.replaceChildren(el("button", "← Topics", "", mathsMenu), el("h2", list[i][0]),
       el("p", `Right first time: ${right} of 5`), el("h3", q.q), input, button, msg);
+    const help = el("div");
+    view.append(el("button", "📖 Show lesson", "", () => help.children.length ? help.replaceChildren() : help.replaceChildren(...lessonCards(list[i][0]))), help);
   };
   next();
+}
+
+// Maths lessons shown before practice: [idea, rule, worked example]
+const LESSONS = {
+"Integers": ["Integers are whole numbers, both positive and negative, and zero. On a number line, negative numbers are to the left of zero.", "To subtract a positive number, move to the left. To add a positive number, move to the right.", "Work out: 3 − 8\nStart at 3.\nMove 8 steps to the left.\nAnswer: −5"],
+"Adding fractions": ["A fraction is part of a whole. The bottom number (denominator) shows how many equal parts there are. The top number (numerator) shows how many we take.", "Make the bottom numbers the same using the LCM, then add the top numbers only.", "Work out: 1/2 + 1/3\nThe LCM of 2 and 3 is 6.\n1/2 = 3/6 and 1/3 = 2/6\n3/6 + 2/6 = 5/6"],
+"Percentages": ["Percent means 'out of 100'. So 25% is 25 out of 100.", "To find a percentage of an amount: percentage ÷ 100 × amount.", "Find 20% of GH₵150.\n20/100 × 150 = 30\nAnswer: GH₵30"],
+"Ratio": ["A ratio compares amounts. The ratio 2 : 3 means 2 parts for one person and 3 parts for the other.", "Add the parts. Divide the total by that number. Multiply by each person's parts.", "Share GH₵50 in the ratio 2 : 3.\nTotal parts: 2 + 3 = 5\nOne part: 50 ÷ 5 = 10\nShares: 2 × 10 = 20 and 3 × 10 = 30"],
+"Linear equations": ["An equation says two sides are equal. A letter such as x stands for a number we want to find.", "Do the same thing to both sides until x is alone.", "Solve: 4x + 3 = 23\nSubtract 3 from both sides: 4x = 20\nDivide both sides by 4: x = 5"],
+"Area of a rectangle": ["Area is the amount of flat space inside a shape. It is measured in square units such as cm².", "Area = length × width", "A rectangle is 8 cm long and 5 cm wide.\nArea = 8 × 5 = 40 cm²"],
+"Mean": ["The mean is a kind of average.", "Mean = sum of the numbers ÷ how many numbers there are.", "Find the mean of 4, 6 and 11.\nSum: 4 + 6 + 11 = 21\n21 ÷ 3 = 7"],
+"Probability": ["Probability tells how likely something is. It is from 0 (impossible) to 1 (certain).", "Probability = number of wanted results ÷ number of all results.", "A bag has 3 red and 2 blue balls.\nTotal balls: 5\nProbability of red = 3/5"],
+"Indices": ["An index (power) shows how many times a number is multiplied by itself. 2³ = 2 × 2 × 2 = 8.", "When multiplying powers with the same base, add the powers.", "Evaluate 3² × 3¹\nAdd the powers: 3³\n3 × 3 × 3 = 27"],
+"Simple interest": ["Interest is extra money earned on savings or paid on a loan. Simple interest is worked out on the starting amount only.", "I = P × R × T ÷ 100, where P is the principal, R the rate per year and T the time in years.", "Find the interest on GH₵500 at 10% per year for 3 years.\nI = 500 × 10 × 3 ÷ 100 = 150\nAnswer: GH₵150"],
+"Simultaneous equations": ["These are two equations that are true at the same time, with two unknowns.", "Add or subtract the equations to remove one unknown.", "x + y = 10 and x − y = 4\nAdd them: 2x = 14\nx = 7, so y = 3"],
+"Quadratic equations": ["A quadratic equation has x² as its highest power. It can have two answers, called roots.", "For x² − sx + p = 0, find two numbers that add to s and multiply to p.", "Solve x² − 7x + 12 = 0\n3 + 4 = 7 and 3 × 4 = 12\n(x − 3)(x − 4) = 0\nx = 3 or x = 4"],
+"Arithmetic sequences": ["In an arithmetic sequence, you add the same number each time. That number is the common difference, d.", "Term n = a + (n − 1)d, where a is the first term.", "Find term number 10 of 2, 5, 8, …\na = 2, d = 3\n2 + 9 × 3 = 29"],
+"Pythagoras": ["In a right-angled triangle, the longest side is opposite the right angle. It is called the hypotenuse.", "c² = a² + b², where c is the longest side.", "The shorter sides are 6 cm and 8 cm.\nc² = 36 + 64 = 100\nc = 10 cm"],
+"Volume of a cylinder": ["Volume is the space inside a solid. A milk tin is a cylinder.", "V = πr²h, where r is the radius and h is the height.", "r = 7 cm, h = 10 cm, π = 22/7\nV = 22/7 × 7 × 7 × 10 = 1540 cm³"],
+"Median": ["The median is the middle value of a list.", "Arrange the numbers from smallest to largest, then take the middle one.", "Find the median of 9, 2, 7, 4, 5.\nIn order: 2, 4, 5, 7, 9\nMedian: 5"],
+"Two events": ["When the ball is put back, the first pick does not change the second. The events are independent.", "For independent events: P(A and B) = P(A) × P(B).", "A bag has 2 red and 3 blue balls.\nP(red) = 2/5\nP(red, then red) = 2/5 × 2/5 = 4/25"]
+};
+const lessonCards = name => ["What it means", "The rule", "Worked example"].map((h, k) => {
+  const d = el("div", "", "card"); d.append(el("strong", h), el("p", LESSONS[name][k])); return d });
+function learn(i) {
+  view.replaceChildren(el("button", "← Topics", "", mathsMenu), el("h2", list[i][0]), ...lessonCards(list[i][0]),
+    el("button", "I understand. Start practice", "wide go", () => practise(i)));
+}
+
+function guide(back) {
+  const steps = [
+    ["Learn a topic", "Type any topic or question, then tap Teach me (AI). Or tap Search Wikipedia to read about it. These need internet."],
+    ["Maths practice", "Choose JHS or SHS and pick a topic. Read the lesson, then type your answers. Get 5 right on the first try to unlock the next topic. If you are wrong, read the correction and type the right answer."],
+    ["Make your own pack", "Type your notes, one idea per line, like this:  Melting: change from solid to liquid. Add at least 3 lines, then tap Make study pack."],
+    ["My packs", "Your saved lessons. They work without internet. Tap Delete to remove one. They stay only in this browser on this phone."],
+    ["Stay safe", "AI and websites can be wrong, so check with your textbook or teacher. Do not type your name, phone number, address or school."]
+  ];
+  view.replaceChildren(el("button", "← Back", "", back), el("h2", "How to use Study Pack"), ...steps.map(x => {
+    const d = el("div", "", "card"); d.append(el("strong", x[0]), el("p", x[1])); return d }));
+}
+
+// Email login (Firebase). The button appears once the Web API Key is added here.
+const FIREBASE_KEY = "";
+function login() {
+  const email = el("input", "", "wide"); email.type = "email"; email.placeholder = "Email";
+  const password = el("input", "", "wide"); password.type = "password"; password.placeholder = "Password (6 or more characters)";
+  const msg = el("p");
+  const send = async (action, extra, done) => {
+    msg.textContent = "Please wait…";
+    try {
+      const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${action}?key=${FIREBASE_KEY}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: email.value.trim(), ...extra }) });
+      const d = await r.json();
+      if (!r.ok) {
+        const m = d.error?.message || "";
+        return msg.textContent = m.startsWith("EMAIL_EXISTS") ? "This email already has an account. Tap Log in." : m.startsWith("WEAK_PASSWORD") ? "Use a longer password." : /INVALID|NOT_FOUND|MISSING/.test(m) ? "Check your email and password." : "That did not work. Try again later.";
+      }
+      done(d);
+    } catch { msg.textContent = "No internet. You can go back and continue without logging in." }
+  };
+  const enter = d => { put("user", d.email); home() };
+  const creds = () => ({ password: password.value, returnSecureToken: true });
+  view.replaceChildren(el("button", "← Back", "", () => welcome()), el("h2", "Log in with email"), el("p", "Under 18? Ask a parent or guardian first."), email, password,
+    el("button", "Log in", "wide go", () => send("signInWithPassword", creds(), enter)),
+    el("button", "Create account", "wide", () => send("signUp", creds(), enter)),
+    el("button", "Forgot password", "wide", () => send("sendOobCode", { requestType: "PASSWORD_RESET" }, () => msg.textContent = "If that email has an account, a reset link has been sent.")), msg);
+}
+
+function welcome() {
+  const agent = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+  const enter = () => { try { sessionStorage.setItem("entered", "1") } catch {} home() };
+  const items = [el("h2", "Welcome"), el("p", "Learn, practise and revise, from JHS 1 to SHS 3.")];
+  if (/Android/i.test(agent)) items.push(el("button", "Open in Chrome", "wide go", () => {
+    location.href = "intent://" + location.host + location.pathname + "?go=1#Intent;scheme=https;package=com.android.chrome;end";
+  }));
+  items.push(el("button", "Continue here", "wide go", enter));
+  if (FIREBASE_KEY) items.push(el("button", "Log in with email", "wide", login));
+  items.push(el("button", "📘 How to use this app", "wide", () => guide(welcome)));
+  view.replaceChildren(...items);
+}
+
+function start() {
+  let skip = false;
+  try { skip = !!sessionStorage.getItem("entered") || location.search.includes("go=1") } catch {}
+  skip || get("user", "") ? home() : welcome();
 }
 
 function home() {
@@ -214,6 +300,9 @@ function home() {
       if (confirm("Remove the sample lesson?")) { put("hideSample", true); home() }
     }));
   }
+  const extra = [el("button", "📘 How to use this app", "wide", () => guide(home))];
+  if (get("user", "")) extra.push(el("button", "Log out (" + get("user", "") + ")", "wide", () => { put("user", ""); welcome() }));
+  view.append(...extra);
 }
 
 function open_(p, warning = "") {
@@ -249,5 +338,5 @@ function open_(p, warning = "") {
   notes();
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-home();
+start();
 </script>
