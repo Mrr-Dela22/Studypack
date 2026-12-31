@@ -227,6 +227,13 @@ const FIREBASE_KEY = "AIzaSyA1BiIahEnypnxMfGN1SN3t1yMZwlj1bKU";
 function login() {
   const email = el("input", "", "wide"); email.type = "email"; email.placeholder = "Email";
   const password = el("input", "", "wide"); password.type = "password"; password.placeholder = "Password (6 or more characters)";
+  email.name = "email"; email.autocomplete = "username"; password.name = "password"; password.autocomplete = "current-password";
+  const show = el("button", "👁 Show password", "", () => {
+    const hidden = password.type === "password";
+    password.type = hidden ? "text" : "password";
+    show.textContent = hidden ? "🙈 Hide password" : "👁 Show password";
+  });
+  show.type = "button";
   const msg = el("p");
   const send = async (action, extra, done) => {
     msg.textContent = "Please wait…";
@@ -240,9 +247,14 @@ function login() {
       done(d);
     } catch { msg.textContent = "No internet. You can go back and continue without logging in." }
   };
-  const enter = d => { put("user", d.email); home() };
+  const enter = async d => {
+    put("user", d.email);
+    // Asks Chrome to offer to save the password
+    try { await navigator.credentials.store(new PasswordCredential({ id: d.email, password: password.value })) } catch {}
+    home();
+  };
   const creds = () => ({ password: password.value, returnSecureToken: true });
-  view.replaceChildren(el("button", "← Back", "", () => welcome()), el("h2", "Log in with email"), el("p", "Under 18? Ask a parent or guardian first."), email, password,
+  view.replaceChildren(el("button", "← Back", "", () => welcome()), el("h2", "Log in with email"), el("p", "Under 18? Ask a parent or guardian first."), email, password, show,
     el("button", "Log in", "wide go", () => send("signInWithPassword", creds(), enter)),
     el("button", "Create account", "wide", () => send("signUp", creds(), enter)),
     el("button", "Forgot password", "wide", () => send("sendOobCode", { requestType: "PASSWORD_RESET" }, () => msg.textContent = "If that email has an account, a reset link has been sent.")), msg);
