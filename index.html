@@ -208,7 +208,12 @@ function home() {
     row.append(el("button", p.title + (p.best != null ? ` · best ${p.best}/${p.quiz.length}` : ""), "wide", () => open_(p)), del);
     view.append(row);
   });
-  view.append(el("h2", "Sample lesson"), el("button", SAMPLE.title + (get("sampleBest", null) != null ? ` · best ${get("sampleBest", 0)}/${SAMPLE.quiz.length}` : ""), "wide", () => open_(SAMPLE)));
+  if (!get("hideSample", false)) {
+    view.append(el("h2", "Sample lesson"), el("button", SAMPLE.title + (get("sampleBest", null) != null ? ` · best ${get("sampleBest", 0)}/${SAMPLE.quiz.length}` : ""), "wide", () => open_(SAMPLE)));
+    view.append(el("button", "🗑 Delete sample", "", () => {
+      if (confirm("Remove the sample lesson?")) { put("hideSample", true); home() }
+    }));
+  }
 }
 
 function open_(p, warning = "") {
