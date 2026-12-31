@@ -110,15 +110,27 @@ const MATHS = [
   ["Mean", "Handling Data", () => { const v = [rnd(2, 20), rnd(2, 20), rnd(2, 20), rnd(2, 20)]; v.push(5 - v.reduce((x, y) => x + y) % 5 + 5); const t = v.reduce((x, y) => x + y); return { q: `Find the mean of ${v.join(", ")}.`, a: t / 5, steps: [`Add the numbers: ${v.join(" + ")} = ${t}`, `Divide by how many there are: ${t} ÷ 5 = ${t / 5}`] } }],
   ["Probability", "Handling Data", () => { const r = rnd(1, 9), b = rnd(1, 9); return { q: `A bag has ${r} red and ${b} blue balls. One is picked at random. What is the probability it is red?`, a: r / (r + b), steps: [`Total balls: ${r} + ${b} = ${r + b}`, `Red balls ÷ total = ${r}/${r + b}`, `Answer: ${frac(r, r + b)}`] } }]
 ];
+const SHS = [
+  ["Indices", "Numbers", () => { const b = rnd(2, 5), m = rnd(1, 3), n = rnd(1, 3); return { q: `Evaluate ${b}^${m} × ${b}^${n}. (^ means "to the power of")`, a: b ** (m + n), steps: [`Same base, so add the powers: ${b}^${m + n}`, `Answer: ${b ** (m + n)}`] } }],
+  ["Simple interest", "Proportional reasoning", () => { const p = rnd(2, 40) * 100, r = rnd(2, 20), t = rnd(2, 5), i = p * r * t / 100; return { q: `Find the simple interest on GH₵${p} at ${r}% per year for ${t} years.`, a: i, steps: [`I = P × R × T ÷ 100`, `${p} × ${r} × ${t} ÷ 100 = ${i}`, `Answer: GH₵${i}`] } }],
+  ["Simultaneous equations", "Algebra", () => { const x = rnd(2, 12), y = rnd(1, x - 1); return { q: `x + y = ${x + y} and x − y = ${x - y}. Find x.`, a: x, steps: [`Add the two equations: 2x = ${2 * x}`, `Divide by 2: x = ${x}`] } }],
+  ["Quadratic equations", "Algebra", () => { const p = rnd(1, 8), q = p + rnd(1, 6); return { q: `Solve x² − ${p + q}x + ${p * q} = 0. Type the LARGER root.`, a: q, steps: [`Factorise: (x − ${p})(x − ${q}) = 0`, `x = ${p} or x = ${q}`, `Answer: ${q}`] } }],
+  ["Arithmetic sequences", "Algebra", () => { const a = rnd(1, 15), d = rnd(2, 9), n = rnd(8, 20), v = a + (n - 1) * d; return { q: `Find term number ${n} of: ${a}, ${a + d}, ${a + 2 * d}, …`, a: v, steps: [`Term n = a + (n − 1)d, where a = ${a} and d = ${d}`, `${a} + ${n - 1} × ${d} = ${v}`, `Answer: ${v}`] } }],
+  ["Pythagoras", "Geometry", () => { const [a, b, c] = [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25]][rnd(0, 3)], k = rnd(1, 5); return { q: `A right-angled triangle has shorter sides ${a * k} cm and ${b * k} cm. Find the longest side in cm.`, a: c * k, steps: [`c² = ${a * k}² + ${b * k}² = ${(c * k) ** 2}`, `Take the square root.`, `Answer: ${c * k}`] } }],
+  ["Volume of a cylinder", "Measurement", () => { const r = 7 * rnd(1, 3), h = rnd(2, 20), v = 22 * r * r * h / 7; return { q: `Find the volume in cm³ of a cylinder with radius ${r} cm and height ${h} cm. Use π = 22/7.`, a: v, steps: [`V = πr²h`, `22/7 × ${r} × ${r} × ${h} = ${v}`, `Answer: ${v}`] } }],
+  ["Median", "Data", () => { const v = [rnd(1, 40), rnd(1, 40), rnd(1, 40), rnd(1, 40), rnd(1, 40)], o = [...v].sort((a, b) => a - b); return { q: `Find the median of ${v.join(", ")}.`, a: o[2], steps: [`Put them in order: ${o.join(", ")}`, `The middle number is the median.`, `Answer: ${o[2]}`] } }],
+  ["Two events", "Probability", () => { const a = rnd(1, 5), b = rnd(1, 5), t = a + b; return { q: `A bag has ${a} red and ${b} blue balls. A ball is picked, put back, then another is picked. Find the probability that both are red, as a fraction.`, a: a * a / (t * t), steps: [`P(red) = ${a}/${t}`, `Multiply: ${a}/${t} × ${a}/${t}`, `Answer: ${frac(a * a, t * t)}`] } }]
+];
 function read(t) {
   const m = t.replace(/^\s*x\s*=|GH₵|%|,|cm²|cm2/gi, "").replace(/−/g, "-").trim().match(/^(-?\d*\.?\d+)(?:\s*\/\s*(\d*\.?\d+))?$/);
   return m ? m[1] / (m[2] ?? 1) : NaN;
 }
+let list = MATHS, key = "maths";
 function mathsMenu() {
-  const passed = get("maths", 0);
-  view.replaceChildren(el("button", "← Home", "", () => home()), el("h2", "JHS Maths practice"),
+  const passed = get(key, 0);
+  view.replaceChildren(el("button", "← Home", "", () => home()), el("h2", (key === "maths" ? "JHS" : "SHS") + " Maths practice"),
     el("p", "Get 5 questions right in a topic to open the next one."));
-  MATHS.forEach((t, i) => {
+  list.forEach((t, i) => {
     const b = el("button", `${i < passed ? "✓ " : i > passed ? "🔒 " : ""}${t[0]} (${t[1]})`, "wide", () => practise(i));
     b.disabled = i > passed; view.append(b);
   });
@@ -126,7 +138,7 @@ function mathsMenu() {
 function practise(i) {
   let right = 0;
   const next = () => {
-    const q = MATHS[i][2](); let fixing = false;
+    const q = list[i][2](); let fixing = false;
     const input = el("input", "", "wide"); input.placeholder = "Your answer, e.g. 12, -3 or 3/4";
     const msg = el("div"), button = el("button", "Check answer", "wide go", check);
     function check() {
@@ -138,7 +150,7 @@ function practise(i) {
         input.disabled = true; button.disabled = true;
         msg.replaceChildren(el("p", fixing ? "Correction done. Well done!" : "Correct!"));
         if (right >= 5) {
-          put("maths", Math.max(get("maths", 0), i + 1));
+          put(key, Math.max(get(key, 0), i + 1));
           msg.append(el("p", "You passed this topic."), el("button", "Choose next topic", "wide go", mathsMenu));
         } else msg.append(el("button", "Next question", "wide go", next));
       } else {
@@ -148,7 +160,7 @@ function practise(i) {
       }
     }
     input.onkeydown = e => { if (e.key === "Enter" && !button.disabled) check() };
-    view.replaceChildren(el("button", "← Topics", "", mathsMenu), el("h2", MATHS[i][0]),
+    view.replaceChildren(el("button", "← Topics", "", mathsMenu), el("h2", list[i][0]),
       el("p", `Right first time: ${right} of 5`), el("h3", q.q), input, button, msg);
   };
   next();
@@ -171,7 +183,7 @@ function home() {
     const saved = put("packs", packs);
     open_(p, saved ? "Made from your own notes." : "This phone could not save the pack.");
   });
-  view.replaceChildren(el("button", "✏️ Maths practice", "wide go", mathsMenu), el("h2", "Learn a topic"), topic, ask, search, out, el("h2", "Make a pack from my notes"), title, text, make, status, el("h2", "My packs (work offline)"));
+  view.replaceChildren(el("button", "✏️ JHS Maths practice", "wide go", () => { list = MATHS; key = "maths"; mathsMenu() }), el("button", "📐 SHS Maths practice", "wide go", () => { list = SHS; key = "shsMaths"; mathsMenu() }), el("h2", "Learn a topic"), topic, ask, search, out, el("h2", "Make a pack from my notes"), title, text, make, status, el("h2", "My packs (work offline)"));
   packs.forEach(p => view.append(el("button", p.title + (p.best != null ? ` · best ${p.best}/${p.quiz.length}` : ""), "wide", () => open_(p))));
   view.append(el("h2", "Sample lesson"), el("button", SAMPLE.title + (get("sampleBest", null) != null ? ` · best ${get("sampleBest", 0)}/${SAMPLE.quiz.length}` : ""), "wide", () => open_(SAMPLE)));
 }
