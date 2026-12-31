@@ -96,6 +96,64 @@ async function askAI(topic, out, button) {
   button.disabled = false;
 }
 
+// Maths practice: questions are made and marked on the phone (works offline)
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
+const frac = (n, d) => { const g = gcd(n, d); return d / g === 1 ? String(n / g) : n / g + "/" + d / g };
+const MATHS = [
+  ["Integers", "Number", () => { const a = rnd(-12, 12), b = rnd(2, 15); return { q: `Work out: ${a} − ${b}`, a: a - b, steps: [`Start at ${a} on a number line.`, `Move ${b} steps to the left.`, `Answer: ${a - b}`] } }],
+  ["Adding fractions", "Number", () => { const b = rnd(2, 6), d = rnd(2, 6), a = rnd(1, b - 1), c = rnd(1, d - 1), l = b * d / gcd(b, d), n = a * l / b + c * l / d; return { q: `Work out: ${a}/${b} + ${c}/${d}`, a: n / l, steps: [`The LCM of ${b} and ${d} is ${l}.`, `${a}/${b} = ${a * l / b}/${l} and ${c}/${d} = ${c * l / d}/${l}`, `Add the top numbers: ${n}/${l}`, `Answer: ${frac(n, l)}`] } }],
+  ["Percentages", "Number", () => { const p = rnd(1, 18) * 5, n = rnd(2, 30) * 20; return { q: `Find ${p}% of GH₵${n}.`, a: p * n / 100, steps: [`${p}% means ${p}/100.`, `${p}/100 × ${n} = ${p * n / 100}`, `Answer: GH₵${p * n / 100}`] } }],
+  ["Ratio", "Number", () => { const a = rnd(1, 5), b = a + rnd(1, 4), k = rnd(3, 20), t = (a + b) * k; return { q: `Share GH₵${t} between Ama and Kofi in the ratio ${a} : ${b}. How much does Kofi get?`, a: b * k, steps: [`Total parts: ${a} + ${b} = ${a + b}`, `One part: ${t} ÷ ${a + b} = ${k}`, `Kofi: ${b} × ${k} = ${b * k}`] } }],
+  ["Linear equations", "Algebra", () => { const m = rnd(2, 9), x = rnd(-5, 12), c = rnd(1, 20), r = m * x + c; return { q: `Solve for x: ${m}x + ${c} = ${r}`, a: x, steps: [`Subtract ${c} from both sides: ${m}x = ${r - c}`, `Divide both sides by ${m}: x = ${x}`] } }],
+  ["Area of a rectangle", "Geometry and Measurement", () => { const l = rnd(5, 25), w = rnd(2, l - 1); return { q: `A rectangle is ${l} cm long and ${w} cm wide. Find its area in cm².`, a: l * w, steps: [`Area = length × width`, `${l} × ${w} = ${l * w} cm²`] } }],
+  ["Mean", "Handling Data", () => { const v = [rnd(2, 20), rnd(2, 20), rnd(2, 20), rnd(2, 20)]; v.push(5 - v.reduce((x, y) => x + y) % 5 + 5); const t = v.reduce((x, y) => x + y); return { q: `Find the mean of ${v.join(", ")}.`, a: t / 5, steps: [`Add the numbers: ${v.join(" + ")} = ${t}`, `Divide by how many there are: ${t} ÷ 5 = ${t / 5}`] } }],
+  ["Probability", "Handling Data", () => { const r = rnd(1, 9), b = rnd(1, 9); return { q: `A bag has ${r} red and ${b} blue balls. One is picked at random. What is the probability it is red?`, a: r / (r + b), steps: [`Total balls: ${r} + ${b} = ${r + b}`, `Red balls ÷ total = ${r}/${r + b}`, `Answer: ${frac(r, r + b)}`] } }]
+];
+function read(t) {
+  const m = t.replace(/^\s*x\s*=|GH₵|%|,|cm²|cm2/gi, "").replace(/−/g, "-").trim().match(/^(-?\d*\.?\d+)(?:\s*\/\s*(\d*\.?\d+))?$/);
+  return m ? m[1] / (m[2] ?? 1) : NaN;
+}
+function mathsMenu() {
+  const passed = get("maths", 0);
+  view.replaceChildren(el("button", "← Home", "", () => home()), el("h2", "JHS Maths practice"),
+    el("p", "Get 5 questions right in a topic to open the next one."));
+  MATHS.forEach((t, i) => {
+    const b = el("button", `${i < passed ? "✓ " : i > passed ? "🔒 " : ""}${t[0]} (${t[1]})`, "wide", () => practise(i));
+    b.disabled = i > passed; view.append(b);
+  });
+}
+function practise(i) {
+  let right = 0;
+  const next = () => {
+    const q = MATHS[i][2](); let fixing = false;
+    const input = el("input", "", "wide"); input.placeholder = "Your answer, e.g. 12, -3 or 3/4";
+    const msg = el("div"), button = el("button", "Check answer", "wide go", check);
+    function check() {
+      const v = read(input.value);
+      if (Number.isNaN(v)) return msg.replaceChildren(el("p", "Type a number or a fraction."));
+      const ok = Math.abs(v - q.a) < 0.005;
+      if (ok) {
+        if (!fixing) right++;
+        input.disabled = true; button.disabled = true;
+        msg.replaceChildren(el("p", fixing ? "Correction done. Well done!" : "Correct!"));
+        if (right >= 5) {
+          put("maths", Math.max(get("maths", 0), i + 1));
+          msg.append(el("p", "You passed this topic."), el("button", "Choose next topic", "wide go", mathsMenu));
+        } else msg.append(el("button", "Next question", "wide go", next));
+      } else {
+        fixing = true;
+        msg.replaceChildren(el("p", "Not correct. Study the correction, then type the right answer."), ...q.steps.map(x => el("p", x, "card")));
+        input.value = "";
+      }
+    }
+    input.onkeydown = e => { if (e.key === "Enter" && !button.disabled) check() };
+    view.replaceChildren(el("button", "← Topics", "", mathsMenu), el("h2", MATHS[i][0]),
+      el("p", `Right first time: ${right} of 5`), el("h3", q.q), input, button, msg);
+  };
+  next();
+}
+
 function home() {
   const topic = el("input", "", "wide"); topic.placeholder = "Any topic or question";
   const out = el("div");
@@ -113,7 +171,7 @@ function home() {
     const saved = put("packs", packs);
     open_(p, saved ? "Made from your own notes." : "This phone could not save the pack.");
   });
-  view.replaceChildren(el("h2", "Learn a topic"), topic, ask, search, out, el("h2", "Make a pack from my notes"), title, text, make, status, el("h2", "My packs (work offline)"));
+  view.replaceChildren(el("button", "✏️ Maths practice", "wide go", mathsMenu), el("h2", "Learn a topic"), topic, ask, search, out, el("h2", "Make a pack from my notes"), title, text, make, status, el("h2", "My packs (work offline)"));
   packs.forEach(p => view.append(el("button", p.title + (p.best != null ? ` · best ${p.best}/${p.quiz.length}` : ""), "wide", () => open_(p))));
   view.append(el("h2", "Sample lesson"), el("button", SAMPLE.title + (get("sampleBest", null) != null ? ` · best ${get("sampleBest", 0)}/${SAMPLE.quiz.length}` : ""), "wide", () => open_(SAMPLE)));
 }
