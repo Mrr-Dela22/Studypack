@@ -16,7 +16,21 @@ const view = document.getElementById("view");
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
 const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch { return false } };
 let packs = get("packs", []);
-const el = (tag, text = "", cls = "", fn) => { const e = document.createElement(tag); e.textContent = text; e.className = cls; if (fn) e.onclick = fn; return e };
+// Shows maths the way it is written in books: 2³, √9, ×, ≤
+const UP = { 0:"⁰",1:"¹",2:"²",3:"³",4:"⁴",5:"⁵",6:"⁶",7:"⁷",8:"⁸",9:"⁹","+":"⁺","-":"⁻","−":"⁻",n:"ⁿ",x:"ˣ" };
+const SIGNS = { times:"×", cdot:"×", div:"÷", pi:"π", le:"≤", leq:"≤", ge:"≥", geq:"≥", neq:"≠", pm:"±", approx:"≈", theta:"θ", circ:"°" };
+const power = p => [...p].every(c => c in UP) ? [...p].map(c => UP[c]).join("") : " to the power of (" + p + ")";
+const group = t => /^[\w.]+$/.test(t) ? t : "(" + t + ")";
+function pretty(t) {
+  return String(t)
+    .replace(/\\[()\[\]]|\$\$|\*\*|\\left|\\right/g, "").replace(/\$([^$\n]*[\\^=][^$\n]*)\$/g, "$1")
+    .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (m, a, b) => group(a) + "/" + group(b))
+    .replace(/(?:\\sqrt|\bsqrt)\s*(?:\{([^{}]*)\}|\(([^()]*)\))/g, (m, a, b) => "√" + group(a ?? b))
+    .replace(/\^\s*(?:\{([^{}]*)\}|\(([^()]*)\)|([-−]?\d+|[a-z]))/gi, (m, a, b, c) => power(a ?? b ?? c))
+    .replace(/\\([a-z]+)/gi, (m, w) => SIGNS[w] ?? m)
+    .replace(/<=/g, "≤").replace(/>=/g, "≥").replace(/!=/g, "≠").replace(/([\w)])\s*\*\s*(?=[\w(])/g, "$1 × ");
+}
+const el = (tag, text = "", cls = "", fn) => { const e = document.createElement(tag); e.textContent = pretty(text); e.className = cls; if (fn) e.onclick = fn; return e };
 
 // Turns "word: meaning" or "Word is meaning." lines into a study pack, on the phone
 const mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a };
@@ -111,7 +125,7 @@ const MATHS = [
   ["Probability", "Handling Data", () => { const r = rnd(1, 9), b = rnd(1, 9); return { q: `A bag has ${r} red and ${b} blue balls. One is picked at random. What is the probability it is red?`, a: r / (r + b), steps: [`Total balls: ${r} + ${b} = ${r + b}`, `Red balls ÷ total = ${r}/${r + b}`, `Answer: ${frac(r, r + b)}`] } }]
 ];
 const SHS = [
-  ["Indices", "Numbers", () => { const b = rnd(2, 5), m = rnd(1, 3), n = rnd(1, 3); return { q: `Evaluate ${b}^${m} × ${b}^${n}. (^ means "to the power of")`, a: b ** (m + n), steps: [`Same base, so add the powers: ${b}^${m + n}`, `Answer: ${b ** (m + n)}`] } }],
+  ["Indices", "Numbers", () => { const b = rnd(2, 5), m = rnd(1, 3), n = rnd(1, 3); return { q: `Evaluate ${b}^${m} × ${b}^${n}.`, a: b ** (m + n), steps: [`Same base, so add the powers: ${b}^${m + n}`, `Answer: ${b ** (m + n)}`] } }],
   ["Simple interest", "Proportional reasoning", () => { const p = rnd(2, 40) * 100, r = rnd(2, 20), t = rnd(2, 5), i = p * r * t / 100; return { q: `Find the simple interest on GH₵${p} at ${r}% per year for ${t} years.`, a: i, steps: [`I = P × R × T ÷ 100`, `${p} × ${r} × ${t} ÷ 100 = ${i}`, `Answer: GH₵${i}`] } }],
   ["Simultaneous equations", "Algebra", () => { const x = rnd(2, 12), y = rnd(1, x - 1); return { q: `x + y = ${x + y} and x − y = ${x - y}. Find x.`, a: x, steps: [`Add the two equations: 2x = ${2 * x}`, `Divide by 2: x = ${x}`] } }],
   ["Quadratic equations", "Algebra", () => { const p = rnd(1, 8), q = p + rnd(1, 6); return { q: `Solve x² − ${p + q}x + ${p * q} = 0. Type the LARGER root.`, a: q, steps: [`Factorise: (x − ${p})(x − ${q}) = 0`, `x = ${p} or x = ${q}`, `Answer: ${q}`] } }],
@@ -184,7 +198,15 @@ function home() {
     open_(p, saved ? "Made from your own notes." : "This phone could not save the pack.");
   });
   view.replaceChildren(el("button", "✏️ JHS Maths practice", "wide go", () => { list = MATHS; key = "maths"; mathsMenu() }), el("button", "📐 SHS Maths practice", "wide go", () => { list = SHS; key = "shsMaths"; mathsMenu() }), el("h2", "Learn a topic"), topic, ask, search, out, el("h2", "Make a pack from my notes"), title, text, make, status, el("h2", "My packs (work offline)"));
-  packs.forEach(p => view.append(el("button", p.title + (p.best != null ? ` · best ${p.best}/${p.quiz.length}` : ""), "wide", () => open_(p))));
+  packs.forEach(p => {
+    const row = el("div", "", "card");
+    const del = el("button", "🗑 Delete", "", () => {
+      if (!confirm(`Delete "${p.title}"? This cannot be undone.`)) return;
+      packs = packs.filter(x => x !== p); put("packs", packs); row.remove();
+    });
+    row.append(el("button", p.title + (p.best != null ? ` · best ${p.best}/${p.quiz.length}` : ""), "wide", () => open_(p)), del);
+    view.append(row);
+  });
   view.append(el("h2", "Sample lesson"), el("button", SAMPLE.title + (get("sampleBest", null) != null ? ` · best ${get("sampleBest", 0)}/${SAMPLE.quiz.length}` : ""), "wide", () => open_(SAMPLE)));
 }
 
