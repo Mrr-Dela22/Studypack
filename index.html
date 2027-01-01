@@ -103,6 +103,7 @@ async function askAI(topic, out, button) {
     const r = await fetch(AI_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ topic }) });
     const p = await r.json();
     if (!r.ok || !Array.isArray(p.notes) || !Array.isArray(p.cards) || !Array.isArray(p.quiz)) throw new Error(p.error);
+    track("ai-lesson");
     packs.unshift(p);
     const saved = put("packs", packs);
     out.replaceChildren();
@@ -276,6 +277,7 @@ function mathsMenu() {
   });
 }
 function practise(i) {
+  track("maths-practice");
   const t = list[i]; let right = 0, asked = 0;
   const next = () => {
     const q = question(t, asked++); let fixing = false, done = false;
@@ -319,7 +321,7 @@ function guide(back) {
     ["Maths practice", "Choose JHS or SHS and pick a topic. Read the lesson, then type your answers. Get 5 right on the first try to unlock the next topic. If you are wrong, read the correction and type the right answer."],
     ["Make your own pack", "Type your notes, one idea per line, like this:  Melting: change from solid to liquid. Add at least 3 lines, then tap Make study pack."],
     ["My packs", "Your saved lessons. They work without internet. Tap Delete to remove one. They stay only in this browser on this phone."],
-    ["Stay safe", "AI and websites can be wrong, so check with your textbook or teacher. Do not type your name, phone number, address or school."]
+    ["Stay safe", "The app counts visits and how features are used. AI and websites can be wrong, so check with your textbook or teacher. Do not type your name, phone number, address or school."]
   ];
   view.replaceChildren(el("button", "← Back", "", back), el("h2", "How to use Study Pack"), ...steps.map(x => {
     const d = el("div", "", "card"); d.append(el("strong", x[0]), el("p", x[1])); return d }));
@@ -350,16 +352,17 @@ function login() {
       done(d);
     } catch { msg.textContent = "No internet. You can go back and continue without logging in." }
   };
-  const enter = async d => {
+  const enter = async (d, extra) => {
     put("user", d.email);
+    track(extra);
     // Asks Chrome to offer to save the password
     try { await navigator.credentials.store(new PasswordCredential({ id: d.email, password: password.value })) } catch {}
     home();
   };
   const creds = () => ({ password: password.value, returnSecureToken: true });
   view.replaceChildren(el("button", "← Back", "", () => welcome()), el("h2", "Log in with email"), el("p", "Under 18? Ask a parent or guardian first."), email, password, show,
-    el("button", "Log in", "wide go", () => send("signInWithPassword", creds(), enter)),
-    el("button", "Create account", "wide", () => send("signUp", creds(), enter)),
+    el("button", "Log in", "wide go", () => send("signInWithPassword", creds(), d => enter(d, "login"))),
+    el("button", "Create account", "wide", () => send("signUp", creds(), d => enter(d, "new-account"))),
     el("button", "Forgot password", "wide", () => send("sendOobCode", { requestType: "PASSWORD_RESET" }, () => msg.textContent = "If that email has an account, a reset link has been sent.")), msg);
 }
 
@@ -376,7 +379,18 @@ function welcome() {
   view.replaceChildren(...items);
 }
 
+// Usage counts (GoatCounter). Only totals are sent: no emails, names or topics.
+function track(name) { try { window.goatcounter.count({ path: name, title: name, event: true }) } catch {} }
+function startCounting() {
+  try {
+    const tag = document.createElement("script"); tag.async = true; tag.src = "https://gc.zgo.at/count.js";
+    tag.setAttribute("data-goatcounter", "https://studypack-dela.goatcounter.com/count");
+    document.head.appendChild(tag);
+  } catch {}
+}
+
 function start() {
+  startCounting();
   let skip = false;
   try { skip = !!sessionStorage.getItem("entered") || location.search.includes("go=1") } catch {}
   skip || get("user", "") ? home() : welcome();
